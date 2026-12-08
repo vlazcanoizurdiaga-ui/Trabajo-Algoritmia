@@ -17,13 +17,11 @@ Dataset *crear_dataset(int num_atributos) {
     ds->cabeza = NULL;
     ds->tam = 0;
     ds->num_atributos = num_atributos;
-    ds->min_attr = malloc((size_t)num_atributos * sizeof(double));
-    ds->max_attr = malloc((size_t)num_atributos * sizeof(double));
+    ds->min_attr = calloc((size_t)num_atributos, sizeof(double));
+    ds->max_attr = calloc((size_t)num_atributos, sizeof(double));
 
     if (ds->min_attr == NULL || ds->max_attr == NULL) {
-        free(ds->min_attr);
-        free(ds->max_attr);
-        free(ds);
+        liberar_dataset(ds);
         return NULL;
     }
 
@@ -59,18 +57,47 @@ int insertar_ejemplo(Dataset *ds, const double *atributos, int clase) {
     }
     nuevo->sig = NULL;
 
-    /* Insertamos al final para mantener el orden del CSV */
     if (ds->cabeza == NULL) {
         ds->cabeza = nuevo;
     } else {
-        Nodo *actual = ds->cabeza;
-        while (actual->sig != NULL) {
-            actual = actual->sig;
+        Nodo *act = ds->cabeza;
+        while (act->sig != NULL) {
+            act = act->sig;
         }
-        actual->sig = nuevo;
+        act->sig = nuevo;
     }
 
     ds->tam++;
+    return 1;
+}
+
+int eliminar_nodo(Dataset *ds, Nodo *objetivo) {
+    if (ds == NULL || ds->cabeza == NULL || objetivo == NULL) {
+        return 0;
+    }
+
+    Nodo *ant = NULL;
+    Nodo *act = ds->cabeza;
+
+    while (act != NULL && act != objetivo) {
+        ant = act;
+        act = act->sig;
+    }
+
+    if (act == NULL) {
+        return 0;
+    }
+
+    if (ant == NULL) {
+        ds->cabeza = act->sig;
+    } else {
+        ant->sig = act->sig;
+    }
+
+    free(act->dato.atributos);
+    free(act->dato.norm);
+    free(act);
+    ds->tam--;
     return 1;
 }
 
@@ -79,49 +106,18 @@ void liberar_dataset(Dataset *ds) {
         return;
     }
 
-    Nodo *actual = ds->cabeza;
-    while (actual != NULL) {
-        Nodo *siguiente = actual->sig;
-        free(actual->dato.atributos);
-        free(actual->dato.norm);
-        free(actual);
-        actual = siguiente;
+    Nodo *act = ds->cabeza;
+    while (act != NULL) {
+        Nodo *sig = act->sig;
+        free(act->dato.atributos);
+        free(act->dato.norm);
+        free(act);
+        act = sig;
     }
 
     free(ds->min_attr);
     free(ds->max_attr);
     free(ds);
-}
-
-
-int eliminar_nodo(Dataset *ds, Nodo *objetivo) {
-    if (ds == NULL || ds->cabeza == NULL || objetivo == NULL) {
-        return 0;
-    }
-
-    Nodo *anterior = NULL;
-    Nodo *actual = ds->cabeza;
-
-    while (actual != NULL && actual != objetivo) {
-        anterior = actual;
-        actual = actual->sig;
-    }
-
-    if (actual == NULL) {
-        return 0; /* El nodo no estaba en la lista */
-    }
-
-    if (anterior == NULL) {
-        ds->cabeza = actual->sig;
-    } else {
-        anterior->sig = actual->sig;
-    }
-
-    free(actual->dato.atributos);
-    free(actual->dato.norm);
-    free(actual);
-    ds->tam--;
-    return 1;
 }
 
 int cargar_csv(Dataset *ds, const char *ruta, int descartar_vacios) {
@@ -134,14 +130,13 @@ int cargar_csv(Dataset *ds, const char *ruta, int descartar_vacios) {
         return 0;
     }
 
-    char linea[2048];
     double *valores = malloc((size_t)ds->num_atributos * sizeof(double));
     if (valores == NULL) {
         fclose(f);
         return 0;
     }
 
-    /* Saltar la primera línea (nombres de columnas) */
+    char linea[2048];
     if (fgets(linea, sizeof(linea), f) == NULL) {
         free(valores);
         fclose(f);
@@ -149,63 +144,55 @@ int cargar_csv(Dataset *ds, const char *ruta, int descartar_vacios) {
     }
 
     while (fgets(linea, sizeof(linea), f) != NULL) {
-        /* Quitar salto de línea al final */
         linea[strcspn(linea, "\r\n")] = '\0';
         if (linea[0] == '\0') {
             continue;
         }
 
-        int fila_valida = 1;
+        int valida = 1;
+        int clase = 0;
         int col = 0;
-        char *cursor = linea;
+        char *ptr = linea;
 
         while (1) {
-            char *coma = strchr(cursor, ',');
+            char *coma = strchr(ptr, ',');
             if (coma != NULL) {
                 *coma = '\0';
             }
 
-            /* Campo vacío o no numérico (por ejemplo NaN en el CSV) */
-            if (*cursor == '\0') {
+            if (*ptr == '\0') {
                 if (descartar_vacios) {
-                    fila_valida = 0;
+                    valida = 0;
                     break;
                 }
                 if (col < ds->num_atributos) {
                     valores[col] = 0.0;
                 }
-            } else {
-                char *fin_num = NULL;
-                double num = strtod(cursor, &fin_num);
-                if (fin_num == cursor || (*fin_num != '\0' && *fin_num != ' ')) {
+            } else if (col < ds->num_atributos) {
+                char *fin = NULL;
+                double v = strtod(ptr, &fin);
+                if (fin == ptr || *fin != '\0' || isnan(v)) {
                     if (descartar_vacios) {
-                        fila_valida = 0;
+                        valida = 0;
                         break;
                     }
-                    if (col < ds->num_atributos) {
-                        valores[col] = 0.0;
-                    }
-                } else if (col < ds->num_atributos) {
-                    valores[col] = num;
-                } else if (col == ds->num_atributos) {
-                    /* Última columna: clase (Potability) */
-                    int clase = (int)strtol(cursor, NULL, 10);
-                    if (fila_valida) {
-                        insertar_ejemplo(ds, valores, clase);
-                    }
+                    valores[col] = 0.0;
+                } else {
+                    valores[col] = v;
                 }
+            } else if (col == ds->num_atributos) {
+                clase = (int)strtol(ptr, NULL, 10);
             }
 
             col++;
             if (coma == NULL) {
                 break;
             }
-            cursor = coma + 1;
+            ptr = coma + 1;
         }
 
-        /* Si no llegó a tener atributos + clase completos */
-        if (col < ds->num_atributos + 1 && fila_valida) {
-            /* No insertamos fila incompleta */
+        if (valida && col >= ds->num_atributos + 1) {
+            insertar_ejemplo(ds, valores, clase);
         }
     }
 
@@ -214,7 +201,42 @@ int cargar_csv(Dataset *ds, const char *ruta, int descartar_vacios) {
     return 1;
 }
 
-int calcular_minmax(Dataset *ds) {
+int dividir_train_test(const Dataset *origen, Dataset *train, Dataset *test,
+                       double prop_train, unsigned int semilla) {
+    if (origen == NULL || train == NULL || test == NULL || origen->cabeza == NULL) {
+        return 0;
+    }
+
+    srand(semilla);
+
+    for (const Nodo *act = origen->cabeza; act != NULL; act = act->sig) {
+        double r = (double)rand() / ((double)RAND_MAX + 1.0);
+        if (r < prop_train) {
+            if (!insertar_ejemplo(train, act->dato.atributos, act->dato.clase)) {
+                return 0;
+            }
+        } else {
+            if (!insertar_ejemplo(test, act->dato.atributos, act->dato.clase)) {
+                return 0;
+            }
+        }
+    }
+
+    return (train->cabeza != NULL && test->cabeza != NULL) ? 1 : 0;
+}
+
+static void normalizar_uno(const Dataset *ref, Ejemplo *ej) {
+    for (int j = 0; j < ref->num_atributos; j++) {
+        double rango = ref->max_attr[j] - ref->min_attr[j];
+        if (rango == 0.0) {
+            ej->norm[j] = 0.0;
+        } else {
+            ej->norm[j] = (ej->atributos[j] - ref->min_attr[j]) / rango;
+        }
+    }
+}
+
+int normalizar_dataset(Dataset *ds) {
     if (ds == NULL || ds->cabeza == NULL) {
         return 0;
     }
@@ -224,70 +246,35 @@ int calcular_minmax(Dataset *ds) {
         ds->max_attr[j] = ds->cabeza->dato.atributos[j];
     }
 
-    Nodo *actual = ds->cabeza->sig;
-    while (actual != NULL) {
+    for (Nodo *act = ds->cabeza->sig; act != NULL; act = act->sig) {
         for (int j = 0; j < ds->num_atributos; j++) {
-            double v = actual->dato.atributos[j];
-            if (v < ds->min_attr[j]) {
-                ds->min_attr[j] = v;
-            }
-            if (v > ds->max_attr[j]) {
-                ds->max_attr[j] = v;
-            }
+            double v = act->dato.atributos[j];
+            if (v < ds->min_attr[j]) ds->min_attr[j] = v;
+            if (v > ds->max_attr[j]) ds->max_attr[j] = v;
         }
-        actual = actual->sig;
+    }
+
+    for (Nodo *act = ds->cabeza; act != NULL; act = act->sig) {
+        normalizar_uno(ds, &act->dato);
     }
 
     return 1;
 }
 
-int normalizar_ejemplo(const Dataset *ds, Ejemplo *ej) {
-    if (ds == NULL || ej == NULL) {
+int normalizar_con_referencia(const Dataset *ref, Dataset *objetivo) {
+    if (ref == NULL || objetivo == NULL || objetivo->cabeza == NULL) {
         return 0;
     }
 
-    for (int j = 0; j < ds->num_atributos; j++) {
-        double min_v = ds->min_attr[j];
-        double max_v = ds->max_attr[j];
-        double rango = max_v - min_v;
-
-        if (rango == 0.0) {
-            ej->norm[j] = 0.0;
-        } else {
-            ej->norm[j] = (ej->atributos[j] - min_v) / rango;
-        }
+    for (Nodo *act = objetivo->cabeza; act != NULL; act = act->sig) {
+        normalizar_uno(ref, &act->dato);
     }
 
     return 1;
 }
-
-int normalizar_dataset(Dataset *ds) {
-    if (ds == NULL) {
-        return 0;
-    }
-
-    if (!calcular_minmax(ds)) {
-        return 0;
-    }
-
-    Nodo *actual = ds->cabeza;
-    while (actual != NULL) {
-        if (!normalizar_ejemplo(ds, &actual->dato)) {
-            return 0;
-        }
-        actual = actual->sig;
-    }
-
-    return 1;
-}
-
-
 
 double distancia_euclidea(const Ejemplo *a, const Ejemplo *b) {
     if (a == NULL || b == NULL || a->norm == NULL || b->norm == NULL) {
-        return -1.0;
-    }
-    if (a->num_atributos != b->num_atributos || a->num_atributos <= 0) {
         return -1.0;
     }
 

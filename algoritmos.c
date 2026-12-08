@@ -2,9 +2,6 @@
 #include <math.h>
 #include <stdlib.h>
 
-/* Declarada en dataset.c con la distancia euclídea sobre norm */
-double distancia_euclidea(const Ejemplo *a, const Ejemplo *b);
-
 typedef struct {
     double dist;
     int clase;
@@ -28,7 +25,7 @@ int predecir_knn(const Dataset *ds, const Ejemplo *objetivo, size_t k, const Nod
     size_t encontrados = 0;
 
     for (const Nodo *act = ds->cabeza; act != NULL; act = act->sig) {
-        if (act == excluir || act->dato.eliminar != 0 || act->dato.norm == NULL) {
+        if (act == excluir || act->dato.eliminar != 0) {
             continue;
         }
 
@@ -37,20 +34,17 @@ int predecir_knn(const Dataset *ds, const Ejemplo *objetivo, size_t k, const Nod
             continue;
         }
 
-        /* Buscar el vecino actualmente más lejano dentro del top-k */
-        size_t idx_max = 0;
+        size_t max_i = 0;
         for (size_t i = 1; i < k; i++) {
-            if (vecinos[i].dist > vecinos[idx_max].dist) {
-                idx_max = i;
+            if (vecinos[i].dist > vecinos[max_i].dist) {
+                max_i = i;
             }
         }
 
-        if (d < vecinos[idx_max].dist) {
-            vecinos[idx_max].dist = d;
-            vecinos[idx_max].clase = act->dato.clase;
-            if (encontrados < k) {
-                encontrados++;
-            }
+        if (d < vecinos[max_i].dist) {
+            vecinos[max_i].dist = d;
+            vecinos[max_i].clase = act->dato.clase;
+            encontrados++;
         }
     }
 
@@ -59,38 +53,26 @@ int predecir_knn(const Dataset *ds, const Ejemplo *objetivo, size_t k, const Nod
         return -1;
     }
 
-    size_t votos0 = 0;
-    size_t votos1 = 0;
-
+    size_t votos0 = 0, votos1 = 0;
     for (size_t i = 0; i < k; i++) {
-        if (vecinos[i].clase == 0) {
-            votos0++;
-        } else if (vecinos[i].clase == 1) {
-            votos1++;
-        }
+        if (vecinos[i].clase == 0) votos0++;
+        else if (vecinos[i].clase == 1) votos1++;
     }
 
     free(vecinos);
-
-    /* Desempate determinista hacia clase 0 */
     return (votos1 > votos0) ? 1 : 0;
 }
-
-
-
 
 long aplicar_enn(Dataset *ds, size_t k) {
     if (ds == NULL || ds->cabeza == NULL || k == 0) {
         return -1;
     }
 
-    /* Primero aseguramos que todos los nodos activos parten limpios */
     for (Nodo *act = ds->cabeza; act != NULL; act = act->sig) {
         act->dato.eliminar = 0;
     }
 
     long marcados = 0;
-
     for (Nodo *act = ds->cabeza; act != NULL; act = act->sig) {
         int pred = predecir_knn(ds, &act->dato, k, act);
         if (pred != -1 && pred != act->dato.clase) {
@@ -102,30 +84,62 @@ long aplicar_enn(Dataset *ds, size_t k) {
     return marcados;
 }
 
+long depurar_marcados_enn(Dataset *ds) {
+    if (ds == NULL) {
+        return -1;
+    }
+
+    long eliminados = 0;
+    Nodo *act = ds->cabeza;
+    while (act != NULL) {
+        Nodo *sig = act->sig;
+        if (act->dato.eliminar != 0 && eliminar_nodo(ds, act)) {
+            eliminados++;
+        }
+        act = sig;
+    }
+
+    return eliminados;
+}
+
 double evaluar_loo(const Dataset *ds, size_t k) {
     if (ds == NULL || ds->cabeza == NULL || k == 0) {
         return -1.0;
     }
 
-    size_t total_validos = 0;
-    size_t aciertos = 0;
-
+    size_t total = 0, aciertos = 0;
     for (const Nodo *act = ds->cabeza; act != NULL; act = act->sig) {
         if (act->dato.eliminar != 0) {
             continue;
         }
         int pred = predecir_knn(ds, &act->dato, k, act);
         if (pred != -1) {
-            total_validos++;
+            total++;
             if (pred == act->dato.clase) {
                 aciertos++;
             }
         }
     }
 
-    if (total_validos == 0) {
-        return 0.0;
+    return (total == 0) ? 0.0 : (100.0 * (double)aciertos) / (double)total;
+}
+
+double evaluar_test(const Dataset *ds_train, const Dataset *ds_test, size_t k) {
+    if (ds_train == NULL || ds_test == NULL || ds_train->cabeza == NULL ||
+        ds_test->cabeza == NULL || k == 0) {
+        return -1.0;
     }
 
-    return (100.0 * (double)aciertos) / (double)total_validos;
+    size_t total = 0, aciertos = 0;
+    for (const Nodo *act = ds_test->cabeza; act != NULL; act = act->sig) {
+        int pred = predecir_knn(ds_train, &act->dato, k, NULL);
+        if (pred != -1) {
+            total++;
+            if (pred == act->dato.clase) {
+                aciertos++;
+            }
+        }
+    }
+
+    return (total == 0) ? 0.0 : (100.0 * (double)aciertos) / (double)total;
 }
