@@ -1,5 +1,4 @@
 
-```markdown
 # Práctica de Algoritmia: K-NN y ENN
 
 Hecho por Victoria Lazcano y Lucía Gaztelu.
