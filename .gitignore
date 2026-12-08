@@ -1,0 +1,4 @@
+*.exe
+a.out
+knn
+salida_*.CSV
