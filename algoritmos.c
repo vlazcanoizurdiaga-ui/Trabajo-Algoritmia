@@ -54,13 +54,36 @@ int predecir_knn(const Dataset *ds, const Ejemplo *objetivo, size_t k, const Nod
     }
 
     size_t votos0 = 0, votos1 = 0;
+    double min_dist0 = INFINITY, min_dist1 = INFINITY;
+
     for (size_t i = 0; i < k; i++) {
-        if (vecinos[i].clase == 0) votos0++;
-        else if (vecinos[i].clase == 1) votos1++;
+        if (vecinos[i].clase == 0) {
+            votos0++;
+            if (vecinos[i].dist < min_dist0) {
+                min_dist0 = vecinos[i].dist;
+            }
+        } else if (vecinos[i].clase == 1) {
+            votos1++;
+            if (vecinos[i].dist < min_dist1) {
+                min_dist1 = vecinos[i].dist;
+            }
+        }
     }
 
     free(vecinos);
-    return (votos1 > votos0) ? 1 : 0;
+
+    if (votos1 > votos0) {
+        return 1;
+    }
+    if (votos0 > votos1) {
+        return 0;
+    }
+
+    /* En caso de empate de votos, gana la clase con menor distancia */
+    if (min_dist1 < min_dist0) {
+        return 1;
+    }
+    return 0;
 }
 
 long aplicar_enn(Dataset *ds, size_t k) {
