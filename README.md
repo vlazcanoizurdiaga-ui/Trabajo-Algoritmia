@@ -42,7 +42,3 @@ Con ENN (`k = 11` en train) se marcan y eliminan 585 ejemplos, quedando 1034 en 
 
 * Después de aplicar ENN en train, el LOO interno sube al `90.52%` porque se quitan ejemplos conflictivos del entrenamiento, mientras que en test baja al `59.18%` al evaluarse sobre datos nuevos sin limpiar.
 
-
-```
-
-```
