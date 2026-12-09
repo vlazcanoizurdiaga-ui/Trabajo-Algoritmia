@@ -8,7 +8,7 @@ Clasificamos muestras de agua como potables (`1`) o no potables (`0`) usando el 
 
 ## Archivos del proyecto
 - `dataset.h` y `dataset.c`: cargan el CSV en una lista enlazada, dividen en train y test, calculan mínimos y máximos en train, normalizan los datos entre `0` y `1`, calculan la distancia euclídea y liberan la memoria.
-- `algoritmos.h` y `algoritmos.c`: implementan K-NN (con desempate hacia clase `0`), el marcado y eliminación en dos fases con ENN sobre train, la evaluación Leave-One-Out (LOO) y la evaluación sobre test.
+- `algoritmos.h` y `algoritmos.c`: implementan K-NN (con desempate por menor distancia), el marcado y eliminación en dos fases con ENN sobre train, la evaluación Leave-One-Out (LOO) y la evaluación sobre test.
 - `main.c`: ejecuta el flujo completo de carga, partición 80/20, normalización, prueba valores impares de `k` (`1, 3, 5, 7, 9, 11`), aplica ENN en train con el mejor `k` de LOO y muestra los resultados.
 - `water_potability.csv`: dataset de potabilidad del agua.
 
